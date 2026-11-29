@@ -60,20 +60,25 @@ const exigirIdProdutoValido = createMiddleware<AmbienteProduto>(
 async function responderEscrita<T>(
   c: Context<AmbienteProduto>,
   validar: (texto: string) => ResultadoValidacao<T>,
-  gravar: (id: number, dados: T) => ProdutoRegistro | undefined,
+  gravar: (
+    id: number,
+    dados: T,
+    agoraMs: number,
+  ) => ProdutoRegistro | undefined,
 ): Promise<Response> {
   const conexao = c.get("conexao");
   const id = c.get("idProduto");
+  const agoraMs = c.get("relogio")();
   const validacao = validar(await c.req.text());
 
   if (!validacao.ok) {
-    if (obterProduto(conexao, id) === undefined) {
+    if (obterProduto(conexao, id, agoraMs) === undefined) {
       return criarRespostaErro(404, MENSAGEM_PRODUTO_NAO_ENCONTRADO);
     }
     return criarRespostaErro(400, validacao.mensagem);
   }
 
-  const produto = gravar(id, validacao.dados);
+  const produto = gravar(id, validacao.dados, agoraMs);
   if (produto === undefined) {
     return criarRespostaErro(404, MENSAGEM_PRODUTO_NAO_ENCONTRADO);
   }
@@ -83,7 +88,7 @@ async function responderEscrita<T>(
 
 export function registrarRotasProdutos(app: Hono<AmbienteAplicacao>): void {
   app.get(CAMINHO_PRODUTOS, exigirAutenticacao, (c) => {
-    const produtos = listarTodosProdutos(c.get("conexao"));
+    const produtos = listarTodosProdutos(c.get("conexao"), c.get("relogio")());
     return criarRespostaJson(200, produtos.map(paraRespostaProduto));
   });
 
@@ -97,7 +102,11 @@ export function registrarRotasProdutos(app: Hono<AmbienteAplicacao>): void {
         return criarRespostaErro(400, validacao.mensagem);
       }
 
-      const produto = cadastrarProduto(c.get("conexao"), validacao.dados);
+      const produto = cadastrarProduto(
+        c.get("conexao"),
+        validacao.dados,
+        c.get("relogio")(),
+      );
       return criarRespostaJson(201, paraRespostaProduto(produto), {
         Location: montarCaminhoProduto(produto.id),
       });
@@ -112,7 +121,11 @@ export function registrarRotasProdutos(app: Hono<AmbienteAplicacao>): void {
       return criarRespostaErro(400, validacaoId.mensagem);
     }
 
-    const produto = obterProduto(c.get("conexao"), validacaoId.dados);
+    const produto = obterProduto(
+      c.get("conexao"),
+      validacaoId.dados,
+      c.get("relogio")(),
+    );
     if (produto === undefined) {
       return criarRespostaErro(404, MENSAGEM_PRODUTO_NAO_ENCONTRADO);
     }
@@ -129,7 +142,8 @@ export function registrarRotasProdutos(app: Hono<AmbienteAplicacao>): void {
       responderEscrita(
         c,
         validarCorpoCadastroProduto,
-        (id, dados) => substituirProduto(c.get("conexao"), id, dados),
+        (id, dados, agoraMs) =>
+          substituirProduto(c.get("conexao"), id, dados, agoraMs),
       ),
   );
 
@@ -142,7 +156,8 @@ export function registrarRotasProdutos(app: Hono<AmbienteAplicacao>): void {
       responderEscrita(
         c,
         validarCorpoAtualizacaoParcialProduto,
-        (id, dados) => atualizarDadosProduto(c.get("conexao"), id, dados),
+        (id, dados, agoraMs) =>
+          atualizarDadosProduto(c.get("conexao"), id, dados, agoraMs),
       ),
   );
 

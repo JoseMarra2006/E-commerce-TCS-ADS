@@ -11,7 +11,7 @@ const MENSAGEM_TOKEN_AUSENTE =
   "Token de acesso ausente. Faça login para continuar.";
 const MENSAGEM_TOKEN_MAL_FORMATADO =
   "Token de acesso mal formatado. Use o formato: Authorization: Bearer <token>.";
-const MENSAGEM_TOKEN_INVALIDO =
+export const MENSAGEM_TOKEN_INVALIDO =
   "Token de acesso inválido ou sessão encerrada. Faça login novamente.";
 
 export const exigirAutenticacao = createMiddleware<AmbienteAutenticado>(
