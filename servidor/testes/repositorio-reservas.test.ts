@@ -13,8 +13,6 @@ import {
   criarReserva,
   listarReservasAtivasDoUsuario,
   obterEstoqueDisponivel,
-  removerReservasDoProduto,
-  removerReservasDoUsuario,
   removerReservasExpiradas,
 } from "../src/modulos/reservas/repositorio-reservas.ts";
 import type { ReservaRegistro } from "../src/modulos/reservas/tipos-reservas.ts";
@@ -397,7 +395,7 @@ Deno.test("removerReservasExpiradas apaga só as expiradas e não muda o dispon�
   });
 });
 
-Deno.test("removerReservasDoUsuario e removerReservasDoProduto devolvem o estoque", () => {
+Deno.test("excluir o usuário e o produto apaga as reservas pela cascata e devolve o estoque", () => {
   comBancoReservas((conexao) => {
     const ana = inserirUsuario(conexao, "Ana");
     const bia = inserirUsuario(conexao, "Bia");
@@ -408,12 +406,14 @@ Deno.test("removerReservasDoUsuario e removerReservasDoProduto devolvem o estoqu
     reservar(conexao, bia, p1, 2);
     reservar(conexao, bia, p2, 1);
 
-    assertEquals(removerReservasDoUsuario(conexao, ana), 2);
+    conexao.prepare("DELETE FROM usuarios WHERE id = ?;").run(ana);
+    assertEquals(contarReservas(conexao), 2);
     assertEquals(disponivel(conexao, p1), 8);
     assertEquals(disponivel(conexao, p2), 9);
 
-    assertEquals(removerReservasDoProduto(conexao, p1), 1);
-    assertEquals(disponivel(conexao, p1), 10);
+    assert(excluirProduto(conexao, p1));
+    assertEquals(contarReservas(conexao), 1);
+    assertEquals(disponivel(conexao, p1), undefined);
     assertEquals(disponivel(conexao, p2), 9);
     assertEquals(
       listarReservasAtivasDoUsuario(conexao, bia, INSTANTE_BASE_MS).map((
@@ -421,8 +421,10 @@ Deno.test("removerReservasDoUsuario e removerReservasDoProduto devolvem o estoqu
       ) => reserva.produto.id),
       [p2],
     );
-    assertEquals(removerReservasDoUsuario(conexao, 999), 0);
-    assertEquals(removerReservasDoProduto(conexao, 999), 0);
+    assertEquals(
+      listarReservasAtivasDoUsuario(conexao, ana, INSTANTE_BASE_MS),
+      [],
+    );
   });
 });
 

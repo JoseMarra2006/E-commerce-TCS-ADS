@@ -253,24 +253,4 @@ export function removerReservasExpiradas(
   return Number(resultado.changes);
 }
 
-export function removerReservasDoUsuario(
-  conexao: ConexaoBanco,
-  usuarioId: number,
-): number {
-  const resultado = conexao
-    .prepare("DELETE FROM reservas WHERE usuario_id = :usuarioId;")
-    .run({ usuarioId });
-  return Number(resultado.changes);
-}
-
-export function removerReservasDoProduto(
-  conexao: ConexaoBanco,
-  produtoId: number,
-): number {
-  const resultado = conexao
-    .prepare("DELETE FROM reservas WHERE produto_id = :produtoId;")
-    .run({ produtoId });
-  return Number(resultado.changes);
-}
-
 export { obterEstoqueDisponivel };

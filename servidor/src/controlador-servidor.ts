@@ -20,6 +20,10 @@ import {
 import { executarMigracoes } from "./banco/migracoes.ts";
 import { garantirAdmPadrao } from "./modulos/usuarios/adm-padrao.ts";
 import {
+  AgendadorLimpezaReservas,
+  type OpcoesAgendadorLimpeza,
+} from "./modulos/reservas/limpeza-reservas.ts";
+import {
   carregarOuGerarSegredoJwt,
   obterCaminhoSegredoJwt,
 } from "./utilitarios/segredo-jwt.ts";
@@ -40,6 +44,9 @@ export interface OpcoesControladorServidor {
   criarMonitorLogados?: (
     opcoes: OpcoesMonitorUsuariosLogados,
   ) => MonitorUsuariosLogados;
+  criarAgendadorLimpeza?: (
+    opcoes: OpcoesAgendadorLimpeza,
+  ) => AgendadorLimpezaReservas;
 }
 
 export class ControladorServidor extends EventTarget {
@@ -51,6 +58,10 @@ export class ControladorServidor extends EventTarget {
   private recepcao: Recepcao | null = null;
   private monitorLogados: MonitorUsuariosLogados | null = null;
   private ouvinteSessoesAlteradas: (() => void) | null = null;
+  private agendadorLimpeza: AgendadorLimpezaReservas | null = null;
+  private readonly criarAgendadorLimpeza: (
+    opcoes: OpcoesAgendadorLimpeza,
+  ) => AgendadorLimpezaReservas;
   private readonly criarMonitorLogados: (
     opcoes: OpcoesMonitorUsuariosLogados,
   ) => MonitorUsuariosLogados;
@@ -65,6 +76,8 @@ export class ControladorServidor extends EventTarget {
       obterCaminhoSegredoJwt();
     this.criarMonitorLogados = opcoes.criarMonitorLogados ??
       ((opcoesMonitor) => new MonitorUsuariosLogados(opcoesMonitor));
+    this.criarAgendadorLimpeza = opcoes.criarAgendadorLimpeza ??
+      ((opcoesAgendador) => new AgendadorLimpezaReservas(opcoesAgendador));
   }
 
   async iniciar(porta: number): Promise<ResultadoOperacao> {
@@ -142,6 +155,7 @@ export class ControladorServidor extends EventTarget {
     }
 
     this.iniciarMonitorLogados(pool);
+    this.iniciarLimpezaReservas(pool);
 
     try {
       this.recepcao = iniciarRecepcao({
@@ -150,6 +164,7 @@ export class ControladorServidor extends EventTarget {
         registrar: (registro) => this.adicionarRegistro(registro),
       });
     } catch (erro: unknown) {
+      this.pararLimpezaReservas();
       this.pararMonitorLogados(pool);
       await pool.encerrar();
       this.pool = null;
@@ -182,6 +197,8 @@ export class ControladorServidor extends EventTarget {
       await this.recepcao.encerrar();
       this.recepcao = null;
     }
+
+    this.pararLimpezaReservas();
 
     if (this.pool) {
       this.pararMonitorLogados(this.pool);
@@ -254,6 +271,36 @@ export class ControladorServidor extends EventTarget {
         "erro",
         "Não foi possível iniciar o monitor de usuários logados. O servidor continua atendendo normalmente.",
       );
+    }
+  }
+
+  private iniciarLimpezaReservas(pool: GerenciadorPool): void {
+    try {
+      const agendador = this.criarAgendadorLimpeza({
+        limpar: (agoraMs) => pool.limparReservasExpiradas(agoraMs),
+        registrar: (nivel, mensagem) => this.registrarSistema(nivel, mensagem),
+      });
+      this.agendadorLimpeza = agendador;
+      agendador.iniciar();
+    } catch {
+      this.agendadorLimpeza = null;
+      this.registrarSistema(
+        "erro",
+        "Não foi possível iniciar a limpeza de reservas expiradas. O servidor continua atendendo normalmente.",
+      );
+    }
+  }
+
+  private pararLimpezaReservas(): void {
+    const agendador = this.agendadorLimpeza;
+    this.agendadorLimpeza = null;
+    if (agendador === null) {
+      return;
+    }
+    try {
+      agendador.parar();
+    } catch {
+      return;
     }
   }
 

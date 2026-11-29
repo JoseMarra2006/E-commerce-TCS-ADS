@@ -8,6 +8,7 @@ const TEMPO_LIMITE_REQUISICAO_MS = 30000;
 const TEMPO_LIMITE_ENCERRAMENTO_THREAD_MS = 2000;
 const MAXIMO_TENTATIVAS_SUBSTITUICAO = 3;
 const INTERVALO_RETENTATIVA_SUBSTITUICAO_MS = 2000;
+const TEMPO_LIMITE_LIMPEZA_MS = 10000;
 
 export const EVENTO_SESSOES_ALTERADAS = "sessoes_alteradas";
 
@@ -73,6 +74,12 @@ interface ItemFila {
   timeoutId: ReturnType<typeof setTimeout>;
 }
 
+interface PendenciaLimpeza {
+  numeroThread: number;
+  timeoutId: ReturnType<typeof setTimeout>;
+  resolve: (removidas: number | null) => void;
+}
+
 interface TemporizadorSubstituicao {
   timeoutId: ReturnType<typeof setTimeout>;
   resolver: () => void;
@@ -89,6 +96,7 @@ export class GerenciadorPool extends EventTarget {
   private readonly urlTrabalhador: string;
   private readonly threads = new Map<number, InfoThread>();
   private readonly pendentes = new Map<number, Pendencia>();
+  private readonly pendentesLimpeza = new Map<number, PendenciaLimpeza>();
   private readonly filaEspera: ItemFila[] = [];
   private readonly resolvedoresProntidao = new Map<number, () => void>();
   private readonly resolvedoresFalhaInicializacao = new Map<
@@ -220,6 +228,8 @@ export class GerenciadorPool extends EventTarget {
     }
     this.pendentes.clear();
 
+    this.resolverPendenciasLimpeza(() => true);
+
     for (const item of this.filaEspera) {
       clearTimeout(item.timeoutId);
       item.resolve({ falha: "encerrando", numeroThread: null });
@@ -236,6 +246,38 @@ export class GerenciadorPool extends EventTarget {
     this.resolvedoresProntidao.clear();
     this.resolvedoresFalhaInicializacao.clear();
     this.resolvedoresEncerramento.clear();
+  }
+
+  limparReservasExpiradas(agoraMs: number): Promise<number | null> {
+    return new Promise((resolve) => {
+      const thread = this.encerrando ? null : this.escolherThreadDisponivel();
+      if (thread === null) {
+        resolve(null);
+        return;
+      }
+
+      const id = this.proximoId++;
+      const timeoutId = setTimeout(() => {
+        this.pendentesLimpeza.delete(id);
+        resolve(null);
+      }, TEMPO_LIMITE_LIMPEZA_MS);
+      this.pendentesLimpeza.set(id, {
+        numeroThread: thread.numero,
+        timeoutId,
+        resolve,
+      });
+
+      try {
+        const mensagem: MensagemParaThread = {
+          tipo: "limpar_reservas_expiradas",
+          id,
+          agoraMs,
+        };
+        thread.worker.postMessage(mensagem);
+      } catch {
+        this.resolverPendenciasLimpeza((chave) => chave === id);
+      }
+    });
   }
 
   obterEstadoThreads(): EstadoThread[] {
@@ -337,6 +379,16 @@ export class GerenciadorPool extends EventTarget {
       return;
     }
 
+    if (dado.tipo === "limpeza_reservas") {
+      const pendencia = this.pendentesLimpeza.get(dado.id);
+      if (pendencia) {
+        clearTimeout(pendencia.timeoutId);
+        this.pendentesLimpeza.delete(dado.id);
+        pendencia.resolve(dado.removidas);
+      }
+      return;
+    }
+
     if (dado.tipo === "encerrada") {
       const resolvedor = this.resolvedoresEncerramento.get(numero);
       if (resolvedor) {
@@ -398,10 +450,25 @@ export class GerenciadorPool extends EventTarget {
     });
   }
 
+  private resolverPendenciasLimpeza(
+    selecionar: (id: number, pendencia: PendenciaLimpeza) => boolean,
+  ): void {
+    for (const [id, pendencia] of this.pendentesLimpeza) {
+      if (selecionar(id, pendencia)) {
+        clearTimeout(pendencia.timeoutId);
+        this.pendentesLimpeza.delete(id);
+        pendencia.resolve(null);
+      }
+    }
+  }
+
   private falharPendentesDaThread(
     numero: number,
     tipoFalha: TipoFalhaProcessamento,
   ): void {
+    this.resolverPendenciasLimpeza((_id, pendencia) =>
+      pendencia.numeroThread === numero
+    );
     for (const [id, pendencia] of this.pendentes) {
       if (pendencia.numeroThread === numero) {
         clearTimeout(pendencia.timeoutId);

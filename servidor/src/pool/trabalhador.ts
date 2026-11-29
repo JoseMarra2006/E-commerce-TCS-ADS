@@ -2,6 +2,7 @@
 import { criarAplicacao } from "../aplicacao.ts";
 import { abrirConexao, fecharConexao } from "../banco/conexao.ts";
 import type { ConexaoBanco } from "../banco/conexao.ts";
+import { executarLimpezaReservas } from "../modulos/reservas/limpeza-reservas.ts";
 import { mascararCorpoParaRegistro } from "../utilitarios/mascarar.ts";
 import {
   CABECALHOS_CORS_ENTRADAS,
@@ -137,6 +138,14 @@ self.onmessage = (evento: MessageEvent<unknown>) => {
 
   if (mensagem.tipo === "requisicao") {
     void processarRequisicao(mensagem);
+    return;
+  }
+
+  if (mensagem.tipo === "limpar_reservas_expiradas") {
+    const removidas = conexaoAtual === null
+      ? null
+      : executarLimpezaReservas(conexaoAtual, mensagem.agoraMs);
+    enviarMensagem({ tipo: "limpeza_reservas", id: mensagem.id, removidas });
     return;
   }
 

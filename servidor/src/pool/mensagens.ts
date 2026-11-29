@@ -13,6 +13,7 @@ export type MensagemParaThread =
     cabecalhos: [string, string][];
     corpo: string | null;
   }
+  | { tipo: "limpar_reservas_expiradas"; id: number; agoraMs: number }
   | { tipo: "encerrar" };
 
 export type MensagemDaThread =
@@ -28,6 +29,7 @@ export type MensagemDaThread =
     corpoEnviadoRegistro: string | null;
   }
   | { tipo: "sessoes_alteradas" }
+  | { tipo: "limpeza_reservas"; id: number; removidas: number | null }
   | { tipo: "encerrada"; numero: number };
 
 export function ehMensagemParaThread(
@@ -58,6 +60,15 @@ export function ehMensagemParaThread(
       typeof objeto.url === "string" &&
       Array.isArray(objeto.cabecalhos) &&
       (typeof objeto.corpo === "string" || objeto.corpo === null)
+    );
+  }
+
+  if (objeto.tipo === "limpar_reservas_expiradas") {
+    return (
+      Object.keys(objeto).length === 3 &&
+      typeof objeto.id === "number" &&
+      typeof objeto.agoraMs === "number" &&
+      Number.isFinite(objeto.agoraMs)
     );
   }
 
@@ -101,6 +112,16 @@ export function ehMensagemDaThread(dado: unknown): dado is MensagemDaThread {
 
   if (objeto.tipo === "sessoes_alteradas") {
     return Object.keys(objeto).length === 1;
+  }
+
+  if (objeto.tipo === "limpeza_reservas") {
+    return (
+      Object.keys(objeto).length === 3 &&
+      typeof objeto.id === "number" &&
+      (objeto.removidas === null ||
+        (typeof objeto.removidas === "number" &&
+          Number.isInteger(objeto.removidas) && objeto.removidas >= 0))
+    );
   }
 
   if (objeto.tipo === "encerrada") {
