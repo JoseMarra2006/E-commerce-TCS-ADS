@@ -1,12 +1,15 @@
 import type { ConexaoBanco } from "../../banco/conexao.ts";
+import { relogioDoSistema } from "../../utilitarios/relogio.ts";
+import { calcularLimiteAtividade } from "../reservas/tempo-reservas.ts";
+import {
+  SQL_COLUNAS_PRODUTO_DISPONIVEL,
+  SQL_RESERVADO_ATIVO,
+} from "./estoque-produtos.ts";
 import type {
   AlteracoesProduto,
   DadosNovoProduto,
   ProdutoRegistro,
 } from "./tipos-produtos.ts";
-
-const COLUNAS_PRODUTO =
-  "id, nome, descricao, quantidade, criado_em, atualizado_em";
 
 function converterLinhaProduto(
   linha: Record<string, unknown>,
@@ -39,13 +42,20 @@ function converterLinhaProduto(
 export function criarProduto(
   conexao: ConexaoBanco,
   dados: DadosNovoProduto,
+  agoraMs: number = relogioDoSistema(),
 ): ProdutoRegistro {
-  const agora = new Date().toISOString();
+  const agora = new Date(agoraMs).toISOString();
   const linha = conexao
     .prepare(
-      `INSERT INTO produtos (nome, descricao, quantidade, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?) RETURNING ${COLUNAS_PRODUTO};`,
+      `INSERT INTO produtos (nome, descricao, quantidade, criado_em, atualizado_em) VALUES (:nome, :descricao, :quantidade, :agora, :agora) RETURNING ${SQL_COLUNAS_PRODUTO_DISPONIVEL};`,
     )
-    .get(dados.nome, dados.descricao, dados.quantidade, agora, agora);
+    .get({
+      nome: dados.nome,
+      descricao: dados.descricao,
+      quantidade: dados.quantidade,
+      agora,
+      limite: calcularLimiteAtividade(agoraMs),
+    });
 
   if (linha === undefined) {
     throw new Error("Registro de produto inválido no banco de dados.");
@@ -57,18 +67,26 @@ export function criarProduto(
 export function buscarProdutoPorId(
   conexao: ConexaoBanco,
   id: number,
+  agoraMs: number = relogioDoSistema(),
 ): ProdutoRegistro | undefined {
   const linha = conexao
-    .prepare(`SELECT ${COLUNAS_PRODUTO} FROM produtos WHERE id = ?;`)
-    .get(id);
+    .prepare(
+      `SELECT ${SQL_COLUNAS_PRODUTO_DISPONIVEL} FROM produtos WHERE produtos.id = :id;`,
+    )
+    .get({ id, limite: calcularLimiteAtividade(agoraMs) });
 
   return linha === undefined ? undefined : converterLinhaProduto(linha);
 }
 
-export function listarProdutos(conexao: ConexaoBanco): ProdutoRegistro[] {
+export function listarProdutos(
+  conexao: ConexaoBanco,
+  agoraMs: number = relogioDoSistema(),
+): ProdutoRegistro[] {
   return conexao
-    .prepare(`SELECT ${COLUNAS_PRODUTO} FROM produtos ORDER BY id ASC;`)
-    .all()
+    .prepare(
+      `SELECT ${SQL_COLUNAS_PRODUTO_DISPONIVEL} FROM produtos ORDER BY produtos.id ASC;`,
+    )
+    .all({ limite: calcularLimiteAtividade(agoraMs) })
     .map((linha) => converterLinhaProduto(linha));
 }
 
@@ -76,36 +94,39 @@ export function atualizarProduto(
   conexao: ConexaoBanco,
   id: number,
   alteracoes: AlteracoesProduto,
+  agoraMs: number = relogioDoSistema(),
 ): ProdutoRegistro | undefined {
-  const colunas: string[] = [];
-  const valores: (string | number)[] = [];
+  const atribuicoes: string[] = [];
+  const valores: Record<string, string | number> = {
+    id,
+    limite: calcularLimiteAtividade(agoraMs),
+    atualizado_em: new Date(agoraMs).toISOString(),
+  };
 
   if (alteracoes.nome !== undefined) {
-    colunas.push("nome");
-    valores.push(alteracoes.nome);
+    atribuicoes.push("nome = :nome");
+    valores.nome = alteracoes.nome;
   }
 
   if (alteracoes.descricao !== undefined) {
-    colunas.push("descricao");
-    valores.push(alteracoes.descricao);
+    atribuicoes.push("descricao = :descricao");
+    valores.descricao = alteracoes.descricao;
   }
 
   if (alteracoes.quantidade !== undefined) {
-    colunas.push("quantidade");
-    valores.push(alteracoes.quantidade);
+    atribuicoes.push(`quantidade = :quantidade + ${SQL_RESERVADO_ATIVO}`);
+    valores.quantidade = alteracoes.quantidade;
   }
 
-  colunas.push("atualizado_em");
-  valores.push(new Date().toISOString());
-
-  const atribuicoes = colunas.map((coluna) => `${coluna} = ?`).join(", ");
-  valores.push(id);
+  atribuicoes.push("atualizado_em = :atualizado_em");
 
   const linha = conexao
     .prepare(
-      `UPDATE produtos SET ${atribuicoes} WHERE id = ? RETURNING ${COLUNAS_PRODUTO};`,
+      `UPDATE produtos SET ${
+        atribuicoes.join(", ")
+      } WHERE produtos.id = :id RETURNING ${SQL_COLUNAS_PRODUTO_DISPONIVEL};`,
     )
-    .get(...valores);
+    .get(valores);
 
   return linha === undefined ? undefined : converterLinhaProduto(linha);
 }

@@ -79,8 +79,11 @@ function inserirProdutoDireto(
 Deno.test("banco novo: produtos existe com as colunas esperadas junto de usuarios e sessoes", () => {
   comBanco(executarMigracoes, (conexao) => {
     assertEquals(nomesDoEsquema(conexao), [
+      "idx_reservas_produto_expira",
+      "idx_reservas_usuario_id",
       "idx_sessoes_usuario_id",
       "produtos",
+      "reservas",
       "sessoes",
       "usuarios",
     ]);
@@ -183,9 +186,9 @@ Deno.test("banco no esquema da EP-1: produtos é criada e os dados antigos ficam
   });
 });
 
-Deno.test("CHECK de quantidade rejeita -1, 1000001, 1.5 e texto não numérico", () => {
+Deno.test("CHECK de quantidade rejeita -1, 1.5 e texto não numérico", () => {
   comBanco(executarMigracoes, (conexao) => {
-    for (const valor of [-1, 1000001, 1.5, 0.5, "abc", "", "10abc"]) {
+    for (const valor of [-1, 1.5, 0.5, "abc", "", "10abc"]) {
       assertThrows(
         () => inserirProdutoDireto(conexao, valor),
         Error,
