@@ -10,6 +10,7 @@ import {
 } from "../utilitarios/respostas-erro.ts";
 import { ehMensagemParaThread } from "./mensagens.ts";
 import type { MensagemDaThread, MensagemParaThread } from "./mensagens.ts";
+import { adaptarMetodoParaAplicacao } from "./metodo-requisicao.ts";
 import { exigeAtualizacaoDeLogados } from "./sinal-logados.ts";
 
 type Aplicacao = ReturnType<typeof criarAplicacao>;
@@ -69,7 +70,7 @@ async function processarRequisicao(
       mensagem.metodo === "HEAD";
 
     const opcoesRequisicao: RequestInit = {
-      method: mensagem.metodo,
+      method: adaptarMetodoParaAplicacao(mensagem.metodo),
       headers: mensagem.cabecalhos,
     };
 
