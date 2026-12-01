@@ -11,10 +11,11 @@
 }
 
 .cabecalhoInterno {
-  max-width: 960px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: var(--espaco-3) var(--espaco-4);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--espaco-4);
@@ -33,7 +34,7 @@
 }
 
 .navegacao {
-  flex: 1;
+  flex: 1 0 auto;
   min-width: 0;
 }
 
@@ -48,6 +49,7 @@
 
 .linkNavegacao {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   min-height: 44px;
   padding: 0 var(--espaco-3);

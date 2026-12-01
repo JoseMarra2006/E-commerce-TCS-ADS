@@ -92,6 +92,10 @@
   color: var(--cor-erro-texto);
 }
 
+table.tabelaReservas {
+  min-width: 0;
+}
+
 .expirada {
   color: var(--cor-texto-secundario);
   font-style: italic;
@@ -106,6 +110,16 @@
 }
 
 @media (max-width: 480px) {
+  table.tabelaReservas.tabelaReservas th,
+  table.tabelaReservas.tabelaReservas td {
+    padding: var(--espaco-2);
+  }
+
+  table.tabelaReservas.tabelaReservas th {
+    white-space: normal;
+    letter-spacing: 0.02em;
+  }
+
   .botoes {
     flex-direction: column;
   }

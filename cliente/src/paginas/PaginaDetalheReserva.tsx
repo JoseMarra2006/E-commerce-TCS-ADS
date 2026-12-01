@@ -17,6 +17,7 @@ import { CAMINHO_LISTA_RESERVAS } from "./caminhos-reservas.ts";
 import { formatarRestante, relogioMonotonico } from "./contagem-reserva.ts";
 import {
   ATRASO_CONFERENCIA_EXPIRACAO_MS,
+  avisoDoDetalhe,
   classeTempoRestante,
   conferenciaPendente,
   criarEstadoDetalheReserva,
@@ -349,7 +350,7 @@ export function PaginaDetalheReserva() {
     }
 
     const segundos = restanteDoDetalhe(visivel);
-    const textoAviso = visivel.aviso ?? (aviso.id === idAlvo ? aviso.texto : null);
+    const textoAviso = avisoDoDetalhe(visivel, aviso.id === idAlvo ? aviso.texto : null);
     const erroCampo = erroQuantidadeEdicao(visivel.edicao.texto);
 
     return (

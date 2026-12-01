@@ -57,6 +57,7 @@ export type EstadoDetalheReserva =
     cancelamento: FaseCancelamento;
     erroCancelamento: string | null;
     aviso: string | null;
+    mostrarAvisoNavegacao: boolean;
   }
   | {
     fase: "expirada";
@@ -108,6 +109,7 @@ function ativar(
   reserva: RespostaReserva,
   agora: number,
   aviso: string | null,
+  mostrarAvisoNavegacao: boolean,
 ): EstadoDetalheReserva {
   const contagem = iniciarContagem(reserva, agora);
   if (expirada(contagem, agora)) {
@@ -131,6 +133,7 @@ function ativar(
     cancelamento: "ociosa",
     erroCancelamento: null,
     aviso,
+    mostrarAvisoNavegacao,
   };
 }
 
@@ -173,7 +176,7 @@ function aoReceber(
       ? { fase: "erro", id: estado.id, agora, mensagem: MENSAGEM_FORA_PROTOCOLO_RESERVA }
       : { ...estado, conferencia: "concluida" };
   }
-  return ativar(estado.id, reserva, agora, null);
+  return ativar(estado.id, reserva, agora, null, estado.fase === "carregando");
 }
 
 function aoFalhar(estado: EstadoDetalheReserva, falha: FalhaReserva): EstadoDetalheReserva {
@@ -205,7 +208,7 @@ function aoAtualizar(
       ? { ...estado, edicao: { ...estado.edicao, enviando: false, erro: MENSAGEM_FORA_PROTOCOLO_RESERVA } }
       : estado;
   }
-  return ativar(estado.id, reserva, agora, AVISO_QUANTIDADE_ATUALIZADA);
+  return ativar(estado.id, reserva, agora, AVISO_QUANTIDADE_ATUALIZADA, false);
 }
 
 function aoFalharAtualizacao(estado: EstadoDetalheReserva, falha: FalhaReserva): EstadoDetalheReserva {
@@ -236,18 +239,20 @@ function aoFalharCancelamento(estado: EstadoDetalheReserva, falha: FalhaReserva)
   return { ...estado, cancelamento: "confirmando", erroCancelamento: falha.mensagem };
 }
 
+const SEM_AVISOS = { aviso: null, mostrarAvisoNavegacao: false };
+
 function aoEditar(estado: EstadoDetalheReserva, texto: string): EstadoDetalheReserva {
   if (estado.fase !== "ativa" || estado.edicao.enviando) {
     return estado;
   }
-  return { ...estado, edicao: { ...estado.edicao, texto, erro: null }, aviso: null };
+  return { ...estado, edicao: { ...estado.edicao, texto, erro: null }, ...SEM_AVISOS };
 }
 
 function aoIniciarAtualizacao(estado: EstadoDetalheReserva): EstadoDetalheReserva {
   if (estado.fase !== "ativa" || estado.edicao.enviando || estado.cancelamento !== "ociosa") {
     return estado;
   }
-  return { ...estado, edicao: { ...estado.edicao, enviando: true, erro: null }, aviso: null };
+  return { ...estado, edicao: { ...estado.edicao, enviando: true, erro: null }, ...SEM_AVISOS };
 }
 
 function aoCancelamento(
@@ -261,7 +266,13 @@ function aoCancelamento(
   if (de === "ociosa" && estado.edicao.enviando) {
     return estado;
   }
-  return { ...estado, cancelamento: para, erroCancelamento: para === "cancelando" ? null : estado.erroCancelamento };
+  const avisos = para === "confirmando" && de === "ociosa" ? SEM_AVISOS : {};
+  return {
+    ...estado,
+    ...avisos,
+    cancelamento: para,
+    erroCancelamento: para === "cancelando" ? null : estado.erroCancelamento,
+  };
 }
 
 export function reduzirDetalheReserva(
@@ -303,6 +314,19 @@ export function reduzirDetalheReserva(
         ? { ...estado, conferencia: "conferindo" }
         : estado;
   }
+}
+
+export function avisoDoDetalhe(
+  estado: EstadoDetalheReserva,
+  avisoNavegacao: string | null,
+): string | null {
+  if (estado.fase !== "ativa") {
+    return null;
+  }
+  if (estado.aviso !== null) {
+    return estado.aviso;
+  }
+  return estado.mostrarAvisoNavegacao ? avisoNavegacao : null;
 }
 
 export function restanteDoDetalhe(estado: EstadoDetalheReserva): number {

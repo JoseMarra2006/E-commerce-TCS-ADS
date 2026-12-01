@@ -18,13 +18,16 @@ export function TabelaReservas({ itens, recarregando }: PropriedadesTabelaReserv
 
   return (
     <div className={estilosTabela.rolagem} role="region" aria-labelledby={idLegenda} tabIndex={0}>
-      <table className={estilosTabela.tabela} aria-busy={recarregando ? true : undefined}>
+      <table
+        className={juntarClasses(estilosTabela.tabela, estilos.tabelaReservas)}
+        aria-busy={recarregando ? true : undefined}
+      >
         <caption id={idLegenda} className={estilosTabela.legenda}>Reservas ativas</caption>
         <thead>
           <tr>
             <th scope="col">Produto</th>
-            <th scope="col" className={estilosTabela.numero}>Quantidade</th>
             <th scope="col" className={estilosTabela.numero}>Tempo restante</th>
+            <th scope="col" className={estilosTabela.numero}>Quantidade</th>
             <th scope="col">Ações</th>
           </tr>
         </thead>
@@ -32,7 +35,6 @@ export function TabelaReservas({ itens, recarregando }: PropriedadesTabelaReserv
           {itens.map((item) => (
             <tr key={item.id}>
               <td className={estilosTabela.celulaTexto}>{item.nomeProduto}</td>
-              <td className={estilosTabela.numero}>{item.quantidadeTexto}</td>
               <td className={estilosTabela.numero}>
                 {item.expirada
                   ? <span className={estilos.expirada}>{ROTULO_EXPIRADA}</span>
@@ -51,6 +53,7 @@ export function TabelaReservas({ itens, recarregando }: PropriedadesTabelaReserv
                     </span>
                   )}
               </td>
+              <td className={estilosTabela.numero}>{item.quantidadeTexto}</td>
               <td>
                 {!item.expirada && (
                   <LinkTexto
