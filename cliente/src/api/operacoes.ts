@@ -54,16 +54,16 @@ export interface ResultadoVerificacao {
   duracaoMs: number;
 }
 
-const MENSAGEM_FORA_PROTOCOLO = "Resposta do servidor fora do protocolo.";
-const MENSAGEM_ID_INVALIDO = "O identificador informado é inválido.";
+export const MENSAGEM_FORA_PROTOCOLO = "Resposta do servidor fora do protocolo.";
+export const MENSAGEM_ID_INVALIDO = "O identificador informado é inválido.";
 const CAMINHO_USUARIOS = "/api/v1/users";
 const CAMINHO_PRODUTOS = "/api/v1/products";
 
-function caminhoComId(colecao: string, id: number): string | null {
+export function caminhoComId(colecao: string, id: number): string | null {
   return Number.isSafeInteger(id) && id > 0 ? `${colecao}/${String(id)}` : null;
 }
 
-function falhaIdInvalido<T>(): ResultadoOperacao<T> {
+export function falhaIdInvalido<T>(): ResultadoOperacao<T> {
   return { ok: false, tipo: "entrada_invalida", status: null, mensagem: MENSAGEM_ID_INVALIDO };
 }
 
@@ -71,7 +71,7 @@ function copiarDadosProduto(dados: DadosProduto): DadosProduto {
   return { nome: dados.nome, descricao: dados.descricao, quantidade: dados.quantidade };
 }
 
-function extrairDados<T>(
+export function extrairDados<T>(
   resultado: ResultadoHttp,
   ler: (valor: unknown) => T | null,
 ): ResultadoOperacao<T> {
@@ -103,7 +103,7 @@ function extrairDados<T>(
   return { ok: true, dados };
 }
 
-function extrairConfirmacao(resultado: ResultadoHttp): ResultadoOperacao<true> {
+export function extrairConfirmacao(resultado: ResultadoHttp): ResultadoOperacao<true> {
   if (!resultado.ok) {
     return {
       ok: false,

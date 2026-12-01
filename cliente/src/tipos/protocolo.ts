@@ -40,3 +40,23 @@ export interface CorpoAtualizacaoParcial {
   email?: string;
   senha?: string;
 }
+
+export interface DadosReserva {
+  produtoId: number;
+  quantidade: number;
+}
+
+export interface ProdutoDaReserva {
+  id: number;
+  nome: string;
+  descricao: string;
+}
+
+export interface RespostaReserva {
+  id: number;
+  produto: ProdutoDaReserva;
+  quantidade: number;
+  criadaEm: string;
+  expiraEm: string;
+  tempoRestanteSegundos: number;
+}

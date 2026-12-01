@@ -1,4 +1,10 @@
-import type { RespostaProduto, RespostaSessao, RespostaUsuario } from "../tipos/protocolo.ts";
+import type {
+  ProdutoDaReserva,
+  RespostaProduto,
+  RespostaReserva,
+  RespostaSessao,
+  RespostaUsuario,
+} from "../tipos/protocolo.ts";
 
 const PADRAO_DIGITOS = /^[0-9]+$/;
 
@@ -38,6 +44,15 @@ function lerAdmin(valor: unknown): boolean {
 
 function lerQuantidade(valor: unknown): number | null {
   return typeof valor === "number" && Number.isSafeInteger(valor) && valor >= 0 ? valor : null;
+}
+
+function lerInteiroSeguro(valor: unknown): number | null {
+  return typeof valor === "number" && Number.isSafeInteger(valor) ? valor : null;
+}
+
+function lerQuantidadeReservada(valor: unknown): number | null {
+  const numero = lerInteiroSeguro(valor);
+  return numero !== null && numero >= 1 ? numero : null;
 }
 
 function lerLista<T>(valor: unknown, lerItem: (item: unknown) => T | null): T[] | null {
@@ -101,4 +116,40 @@ export function lerListaUsuarios(valor: unknown): RespostaUsuario[] | null {
 
 export function lerListaProdutos(valor: unknown): RespostaProduto[] | null {
   return lerLista(valor, lerRespostaProduto);
+}
+
+function lerProdutoDaReserva(valor: unknown): ProdutoDaReserva | null {
+  if (!ehObjeto(valor)) {
+    return null;
+  }
+  const id = lerIdInteiroPositivo(valor.id);
+  const nome = lerTexto(valor.nome);
+  const descricao = lerTexto(valor.descricao);
+  if (id === null || nome === null || descricao === null) {
+    return null;
+  }
+  return { id, nome, descricao };
+}
+
+export function lerRespostaReserva(valor: unknown): RespostaReserva | null {
+  if (!ehObjeto(valor)) {
+    return null;
+  }
+  const id = lerIdInteiroPositivo(valor.id);
+  const produto = lerProdutoDaReserva(valor.produto);
+  const quantidade = lerQuantidadeReservada(valor.quantidade);
+  const criadaEm = lerTexto(valor.criadaEm);
+  const expiraEm = lerTexto(valor.expiraEm);
+  const tempoRestanteSegundos = lerInteiroSeguro(valor.tempoRestanteSegundos);
+  if (
+    id === null || produto === null || quantidade === null || criadaEm === null ||
+    expiraEm === null || tempoRestanteSegundos === null
+  ) {
+    return null;
+  }
+  return { id, produto, quantidade, criadaEm, expiraEm, tempoRestanteSegundos };
+}
+
+export function lerListaReservas(valor: unknown): RespostaReserva[] | null {
+  return lerLista(valor, lerRespostaReserva);
 }
