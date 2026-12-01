@@ -1,0 +1,120 @@
+.situacao {
+  min-height: 1.5em;
+  color: var(--cor-texto-secundario);
+  font-size: 0.9rem;
+}
+
+.formulario {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+}
+
+.formulario[aria-busy="true"] {
+  cursor: progress;
+}
+
+.nota {
+  color: var(--cor-texto-secundario);
+  font-size: 0.9rem;
+}
+
+.botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-3);
+}
+
+.painelTempo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--espaco-1);
+  padding: var(--espaco-4);
+  border: 2px solid var(--cor-borda-forte);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-primaria-clara);
+}
+
+.rotuloTempo {
+  color: var(--cor-texto-secundario);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tempo {
+  color: var(--cor-primaria-texto);
+  font-size: 2.25rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.tempoAlerta {
+  color: var(--cor-erro-texto);
+}
+
+.tempoEsgotado {
+  color: var(--cor-texto-secundario);
+}
+
+.painelAlerta {
+  border-color: var(--cor-erro-texto);
+  background: var(--cor-fundo-erro);
+}
+
+.painelEsgotado {
+  background: var(--cor-fundo-aviso);
+}
+
+.faixa {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+  padding: var(--espaco-4);
+  border: 1px solid var(--cor-borda-forte);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-fundo-aviso);
+}
+
+.tituloFaixa {
+  font-size: 1.1rem;
+}
+
+.tempoLinha {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.tempoLinhaAlerta {
+  color: var(--cor-erro-texto);
+}
+
+.expirada {
+  color: var(--cor-texto-secundario);
+  font-style: italic;
+}
+
+.vazio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espaco-3);
+  color: var(--cor-texto-secundario);
+}
+
+@media (max-width: 480px) {
+  .botoes {
+    flex-direction: column;
+  }
+
+  .botoes > * {
+    width: 100%;
+  }
+
+  .tempo {
+    font-size: 1.9rem;
+  }
+}

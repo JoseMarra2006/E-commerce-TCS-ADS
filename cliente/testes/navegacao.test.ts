@@ -13,6 +13,7 @@ describe("link Usuários no cabeçalho", () => {
     expect(deveMostrarLinkUsuarios({ ...usuario, admin: true })).toBe(true);
     expect(montarLinksNavegacao({ ...usuario, admin: true })).toEqual([
       { para: "/produtos", texto: "Produtos" },
+      { para: "/reservas", texto: "Minhas reservas" },
       { para: "/usuarios", texto: "Usuários" },
     ]);
   });
@@ -25,7 +26,10 @@ describe("link Usuários no cabeçalho", () => {
       { ...usuario, admin: 1 },
     ]) {
       expect(deveMostrarLinkUsuarios(alvo)).toBe(false);
-      expect(montarLinksNavegacao(alvo)).toEqual([{ para: "/produtos", texto: "Produtos" }]);
+      expect(montarLinksNavegacao(alvo)).toEqual([
+        { para: "/produtos", texto: "Produtos" },
+        { para: "/reservas", texto: "Minhas reservas" },
+      ]);
     }
   });
 

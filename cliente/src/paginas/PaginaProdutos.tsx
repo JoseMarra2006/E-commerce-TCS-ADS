@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router";
 import { Alerta } from "../componentes/Alerta.tsx";
 import { Botao } from "../componentes/Botao.tsx";
 import { CartaoIngresso } from "../componentes/CartaoIngresso.tsx";
+import { useEstoque } from "../contextos/use-estoque.ts";
 import { useOperacoes } from "../contextos/use-operacoes.ts";
 import { useSessao } from "../contextos/use-sessao.ts";
 import { AVISOS_DA_LISTA_DE_PRODUTOS, lerAvisoProduto } from "./aviso-produto.ts";
@@ -36,6 +37,7 @@ export function PaginaProdutos() {
   useTituloPagina("Produtos");
   const { sessao } = useSessao();
   const operacoes = useOperacoes();
+  const { versao: versaoEstoque } = useEstoque();
   const navegar = useNavigate();
   const localizacao = useLocation();
   const [aviso] = useState(() =>
@@ -73,7 +75,7 @@ export function PaginaProdutos() {
     return () => {
       ativa = false;
     };
-  }, [token, operacoes, tentativa]);
+  }, [token, operacoes, tentativa, versaoEstoque]);
 
   if (sessao === null) {
     return null;
@@ -118,6 +120,7 @@ export function PaginaProdutos() {
           linhas={linhas}
           recarregando={recarregando}
           mostrarEditar={podeCadastrar}
+          mostrarReservar
         />
       )}
 

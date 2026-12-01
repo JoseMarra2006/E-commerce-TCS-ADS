@@ -10,6 +10,7 @@ interface PropriedadesDialogoConfirmacao {
   descricao: string;
   textoConfirmar: string;
   textoConfirmando: string;
+  textoCancelar?: string;
   variante: "perigo" | "primaria";
   carregando: boolean;
   erro?: string;
@@ -23,6 +24,7 @@ export function DialogoConfirmacao({
   descricao,
   textoConfirmar,
   textoConfirmando,
+  textoCancelar = "Cancelar",
   variante,
   carregando,
   erro,
@@ -77,7 +79,7 @@ export function DialogoConfirmacao({
         <div className={estilos.acoes}>
           <div ref={referenciaCancelar} className={estilos.acao}>
             <Botao variante="secundaria" desabilitado={carregando} aoClicar={aoCancelar}>
-              Cancelar
+              {textoCancelar}
             </Botao>
           </div>
           <div className={estilos.acao}>

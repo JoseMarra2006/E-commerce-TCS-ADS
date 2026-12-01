@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ProvedorConexao } from "./ProvedorConexao.tsx";
+import { ProvedorEstoque } from "./ProvedorEstoque.tsx";
 import { ProvedorOperacoes } from "./ProvedorOperacoes.tsx";
 import { ProvedorRegistros } from "./ProvedorRegistros.tsx";
 import { ProvedorSessao } from "./ProvedorSessao.tsx";
@@ -15,7 +16,9 @@ export function ProvedoresAplicacao({ children }: PropriedadesProvedoresAplicaca
       <ProvedorConexao>
         <ProvedorSessao>
           <ProvedorRegistros>
-            <ProvedorOperacoes>{children}</ProvedorOperacoes>
+            <ProvedorOperacoes>
+              <ProvedorEstoque>{children}</ProvedorEstoque>
+            </ProvedorOperacoes>
           </ProvedorRegistros>
         </ProvedorSessao>
       </ProvedorConexao>

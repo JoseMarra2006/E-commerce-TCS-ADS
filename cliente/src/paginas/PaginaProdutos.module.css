@@ -82,6 +82,12 @@
   gap: var(--espaco-3);
 }
 
+.acaoIndisponivel {
+  color: var(--cor-texto-secundario);
+  font-weight: 600;
+  cursor: not-allowed;
+}
+
 .vazio {
   color: var(--cor-texto-secundario);
 }

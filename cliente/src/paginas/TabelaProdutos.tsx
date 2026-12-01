@@ -1,6 +1,8 @@
 import { useId } from "react";
 import { LinkTexto } from "../componentes/LinkTexto.tsx";
 import { SeloEsgotado } from "../componentes/SeloEsgotado.tsx";
+import { caminhoReservarProduto } from "./caminhos-reservas.ts";
+import { ROTULO_ESGOTADO } from "./formatacao-produto.ts";
 import type { LinhaProduto } from "./lista-produtos.ts";
 import estilos from "./PaginaProdutos.module.css";
 
@@ -8,12 +10,14 @@ interface PropriedadesTabelaProdutos {
   linhas: readonly LinhaProduto[];
   recarregando: boolean;
   mostrarEditar?: boolean;
+  mostrarReservar?: boolean;
 }
 
 export function TabelaProdutos({
   linhas,
   recarregando,
   mostrarEditar = false,
+  mostrarReservar = false,
 }: PropriedadesTabelaProdutos) {
   const idLegenda = useId();
 
@@ -52,6 +56,20 @@ export function TabelaProdutos({
                   >
                     Ver detalhes
                   </LinkTexto>
+                  {mostrarReservar && (linha.esgotado
+                    ? (
+                      <span className={estilos.acaoIndisponivel} aria-disabled="true">
+                        {ROTULO_ESGOTADO}
+                      </span>
+                    )
+                    : (
+                      <LinkTexto
+                        para={caminhoReservarProduto(linha.id)}
+                        rotuloAcessivel={`Reservar ${linha.nome}`}
+                      >
+                        Reservar
+                      </LinkTexto>
+                    ))}
                   {mostrarEditar && (
                     <LinkTexto para={linha.caminhoEdicao} rotuloAcessivel={`Editar ${linha.nome}`}>
                       Editar

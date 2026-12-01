@@ -8,9 +8,13 @@ import { DialogoConfirmacao } from "../componentes/DialogoConfirmacao.tsx";
 import { juntarClasses } from "../componentes/juntar-classes.ts";
 import { LinkTexto } from "../componentes/LinkTexto.tsx";
 import { SeloEsgotado } from "../componentes/SeloEsgotado.tsx";
+import { useEstoque } from "../contextos/use-estoque.ts";
 import { useOperacoes } from "../contextos/use-operacoes.ts";
 import { useSessao } from "../contextos/use-sessao.ts";
 import { AcoesDetalheProduto } from "./AcoesDetalheProduto.tsx";
+import { BotaoLink } from "../componentes/BotaoLink.tsx";
+import { caminhoReservarProduto } from "./caminhos-reservas.ts";
+import { ROTULO_ESGOTADO } from "./formatacao-produto.ts";
 import { AVISOS_DO_DETALHE_DE_PRODUTO, lerAvisoProduto } from "./aviso-produto.ts";
 import { CAMINHO_LISTA_PRODUTOS, caminhoEdicaoProduto } from "./caminhos-produtos.ts";
 import {
@@ -46,6 +50,7 @@ export function PaginaDetalheProduto() {
   const { id: parametro } = useParams();
   const { sessao } = useSessao();
   const operacoes = useOperacoes();
+  const { versao: versaoEstoque } = useEstoque();
   const navegar = useNavigate();
   const localizacao = useLocation();
   const montado = useMontado();
@@ -114,7 +119,7 @@ export function PaginaDetalheProduto() {
     return () => {
       ativa = false;
     };
-  }, [idAlvo, token, operacoes, tentativa]);
+  }, [idAlvo, token, operacoes, tentativa, versaoEstoque]);
 
   if (sessao === null) {
     return null;
@@ -231,6 +236,9 @@ export function PaginaDetalheProduto() {
             )}
 
             <div className={estilos.acoes}>
+              {visivel.fase === "sucesso" && (visivel.produto.quantidade === 0
+                ? <Botao desabilitado>{ROTULO_ESGOTADO}</Botao>
+                : <BotaoLink para={caminhoReservarProduto(visivel.id)}>Reservar</BotaoLink>)}
               {visivel.fase === "sucesso" && podeGerenciar && (
                 <AcoesDetalheProduto
                   caminhoEdicao={caminhoEdicaoProduto(visivel.id)}
