@@ -22,6 +22,10 @@ import {
   type Operacoes,
   type ResultadoOperacao,
 } from "../../cliente/src/api/operacoes.ts";
+import {
+  criarOperacoesReservas,
+  type OperacoesReservas,
+} from "../../cliente/src/api/operacoes-reservas.ts";
 
 export interface ServidorReal {
   porta: number;
@@ -43,9 +47,41 @@ export interface OpcoesIntermediario {
   opcoesEncaminhamento?: OpcoesEncaminhamento;
 }
 
+export interface PedidoCapturado {
+  ip: string;
+  porta: number;
+  metodo: string;
+  caminho: string;
+  token: string | null;
+}
+
 export interface ClienteDeTeste {
   operacoes: Operacoes;
+  reservas: OperacoesReservas;
   registros: RegistroMensagem[];
+  pedidos: PedidoCapturado[];
+}
+
+function capturarPedido(corpo: unknown): PedidoCapturado | null {
+  if (typeof corpo !== "string") {
+    return null;
+  }
+  const dados: unknown = JSON.parse(corpo);
+  if (typeof dados !== "object" || dados === null) {
+    return null;
+  }
+  const { ip, porta, metodo, caminho, token } = dados as Record<
+    string,
+    unknown
+  >;
+  if (
+    typeof ip !== "string" || typeof porta !== "number" ||
+    typeof metodo !== "string" || typeof caminho !== "string" ||
+    (token !== null && typeof token !== "string")
+  ) {
+    return null;
+  }
+  return { ip, porta, metodo, caminho, token };
 }
 
 export type RegistroRequisicao = Extract<Registro, { tipo: "requisicao" }>;
@@ -137,17 +173,29 @@ export function criarClienteDeTeste(
 ): ClienteDeTeste {
   const origem = `http://127.0.0.1:${portaIntermediario}`;
   const registros: RegistroMensagem[] = [];
+  const pedidos: PedidoCapturado[] = [];
   const cliente = criarClienteHttp({
     obterConexao,
     baseIntermediario: origem,
     buscar: (entrada, init) => {
       const cabecalhos = new Headers(init?.headers);
       cabecalhos.set("Origin", origem);
+      if (String(entrada).endsWith("/intermediario/enviar")) {
+        const pedido = capturarPedido(init?.body);
+        if (pedido !== null) {
+          pedidos.push(pedido);
+        }
+      }
       return fetch(entrada, { ...init, headers: cabecalhos });
     },
     aoRegistrar: (registro) => registros.push(registro),
   });
-  return { operacoes: criarOperacoes(cliente), registros };
+  return {
+    operacoes: criarOperacoes(cliente),
+    reservas: criarOperacoesReservas(cliente),
+    registros,
+    pedidos,
+  };
 }
 
 export function exigirSucesso<T>(resultado: ResultadoOperacao<T>): T {

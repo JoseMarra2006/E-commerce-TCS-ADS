@@ -4,6 +4,7 @@ import type {
   Operacoes,
   ResultadoOperacao,
 } from "../../cliente/src/api/operacoes.ts";
+import type { OperacoesReservas } from "../../cliente/src/api/operacoes-reservas.ts";
 import type {
   RespostaSessao,
   RespostaUsuario,
@@ -37,6 +38,7 @@ export interface Alvo {
 
 export interface ContextoCliente {
   operacoes: Operacoes;
+  reservas: OperacoesReservas;
   registros: RegistroMensagem[];
   porta: number;
 }
@@ -80,12 +82,12 @@ export async function comCliente(
 ): Promise<void> {
   const servidor = await alvo.iniciar();
   const intermediario = await iniciarIntermediario();
-  const { operacoes, registros } = criarClienteDeTeste(
+  const { operacoes, reservas, registros } = criarClienteDeTeste(
     intermediario.porta,
     () => ({ ip: "127.0.0.1", porta: servidor.porta }),
   );
   try {
-    await corpo({ operacoes, registros, porta: servidor.porta });
+    await corpo({ operacoes, reservas, registros, porta: servidor.porta });
   } finally {
     await intermediario.encerrar();
     await servidor.encerrar();

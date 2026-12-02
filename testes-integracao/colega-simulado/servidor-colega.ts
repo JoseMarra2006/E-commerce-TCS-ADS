@@ -21,15 +21,33 @@ export const MODOS_COLEGA: readonly ModoColega[] = [
   "mensagens_diferentes",
 ];
 
+export type RelogioColega = () => number;
+
+export interface RecebidoColega {
+  metodo: string;
+  caminho: string;
+  autorizacao: string | null;
+}
+
 export interface OpcoesColega {
   atrasoMs?: number;
   hostname?: string;
+  relogio?: RelogioColega;
+  aoReceber?: (recebido: RecebidoColega) => void;
+}
+
+export interface ReservaGuardadaColega {
+  id: number;
+  usuarioId: number;
+  produtoId: number;
+  quantidade: number;
 }
 
 export interface ServidorColega {
   porta: number;
   encerrar: () => Promise<void>;
   obterToken: (email: string) => string | null;
+  listarReservasGuardadas: () => ReservaGuardadaColega[];
 }
 
 interface UsuarioColega {
@@ -53,6 +71,15 @@ interface ProdutoColega {
   quantidade: number;
 }
 
+interface ReservaColega {
+  id: number;
+  usuarioId: number;
+  produtoId: number;
+  quantidade: number;
+  criadaEmSegundos: number;
+  expiraEmSegundos: number;
+}
+
 export const ID_ADM_COLEGA = 1000;
 export const EMAIL_ADM_COLEGA = "adm@teste.com";
 export const SENHA_ADM_COLEGA = "admin123";
@@ -66,6 +93,17 @@ export const MENSAGENS_COLEGA_DIFERENTES: Readonly<Record<number, string>> = {
   405: "O colega não aceita este método aqui.",
   409: "O colega já tem esse e-mail cadastrado.",
 };
+export const MENSAGENS_COLEGA_RESERVAS_DIFERENTES: Readonly<
+  Record<number, string>
+> = {
+  400: "O colega não entendeu o pedido de reserva.",
+  403: "O colega não mostra reservas de outras pessoas.",
+  404: "O colega não tem esse produto no catálogo.",
+  409: "O colega ficou sem unidades para essa reserva.",
+};
+export const DURACAO_RESERVA_COLEGA_SEGUNDOS = 180;
+export const CORPO_QUEBRADO_RESERVA_CRIADA = "reserva criada";
+export const CORPO_QUEBRADO_RESERVA_ATUALIZADA = '{"id": 1, "quantidade":';
 
 const PREFIXO = "/api/v1";
 const REGEX_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -74,6 +112,7 @@ const REGEX_DIGITOS = /^[0-9]+$/;
 const ATRASO_PADRAO_MS = 1500;
 const TAMANHO_CORPO_ENORME = 3 * 1024 * 1024;
 const QUANTIDADE_MAXIMA = 1000000;
+const QUANTIDADE_MAXIMA_RESERVA = 1000000;
 const PAGINA_HTML_ERRO =
   "<html><head><title>Erro</title></head><body><h1>Algo deu errado</h1></body></html>";
 
@@ -158,12 +197,58 @@ function lerIdDaUrl(texto: string): number | null {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-function criarTratador(modo: ModoColega) {
+function lerInteiro(valor: unknown): number | null {
+  return typeof valor === "number" && Number.isSafeInteger(valor)
+    ? valor
+    : null;
+}
+
+function validarProdutoIdReserva(
+  corpo: Record<string, unknown>,
+): string | null {
+  if (!("produtoId" in corpo)) {
+    return "O campo produtoId é obrigatório.";
+  }
+  const produtoId = lerInteiro(corpo.produtoId);
+  return produtoId === null || produtoId < 1
+    ? "O campo produtoId deve ser um inteiro maior ou igual a 1."
+    : null;
+}
+
+function validarQuantidadeReserva(
+  corpo: Record<string, unknown>,
+): string | null {
+  if (!("quantidade" in corpo)) {
+    return "O campo quantidade é obrigatório.";
+  }
+  const quantidade = lerInteiro(corpo.quantidade);
+  if (quantidade === null) {
+    return "A quantidade da reserva deve ser um número inteiro.";
+  }
+  return quantidade < 1 || quantidade > QUANTIDADE_MAXIMA_RESERVA
+    ? "A quantidade da reserva deve estar entre 1 e 1.000.000."
+    : null;
+}
+
+function formatarInstante(segundos: number): string {
+  return new Date(segundos * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+function marcarInteirosComoDecimais(texto: string): string {
+  return texto.replace(
+    /"(quantidade|tempoRestanteSegundos)":(\d+)/g,
+    '"$1":$2.0',
+  );
+}
+
+function criarTratador(modo: ModoColega, relogio: RelogioColega) {
   const usuarios = new Map<number, UsuarioColega>();
   const sessoes = new Map<string, SessaoColega>();
   const produtos = new Map<number, ProdutoColega>();
+  const reservas = new Map<number, ReservaColega>();
   let proximoId = 1;
   let proximoIdProduto = 1;
+  let proximoIdReserva = 1;
 
   usuarios.set(ID_ADM_COLEGA, {
     id: ID_ADM_COLEGA,
@@ -180,9 +265,9 @@ function criarTratador(modo: ModoColega) {
     return proximoId++;
   }
 
-  function json(
+  function jsonBruto(
     status: number,
-    corpo: unknown,
+    texto: string,
     local?: string,
   ): Response {
     const cabecalhos = new Headers({
@@ -191,7 +276,15 @@ function criarTratador(modo: ModoColega) {
     if (local !== undefined) {
       cabecalhos.set("Location", local);
     }
-    return new Response(JSON.stringify(corpo), { status, headers: cabecalhos });
+    return new Response(texto, { status, headers: cabecalhos });
+  }
+
+  function json(
+    status: number,
+    corpo: unknown,
+    local?: string,
+  ): Response {
+    return jsonBruto(status, JSON.stringify(corpo), local);
   }
 
   function vazia(status: number): Response {
@@ -213,17 +306,31 @@ function criarTratador(modo: ModoColega) {
     return json(status, { mensagem });
   }
 
-  function criado(corpo: unknown, caminho: string): Response {
+  function erroReserva(status: number, mensagem: string): Response {
+    if (modo === "mensagens_diferentes") {
+      return json(status, {
+        mensagem: MENSAGENS_COLEGA_RESERVAS_DIFERENTES[status] ??
+          MENSAGENS_COLEGA_DIFERENTES[status] ?? mensagem,
+      });
+    }
+    return erro(status, mensagem);
+  }
+
+  function criadoBruto(texto: string, caminho: string): Response {
     if (modo === "divergente") {
-      return json(200, corpo);
+      return jsonBruto(200, texto);
     }
     if (modo === "sem_location") {
-      return json(201, corpo);
+      return jsonBruto(201, texto);
     }
     if (modo === "location_diferente") {
-      return json(201, corpo, LOCATION_DIFERENTE_COLEGA);
+      return jsonBruto(201, texto, LOCATION_DIFERENTE_COLEGA);
     }
-    return json(201, corpo, `${PREFIXO}${caminho}`);
+    return jsonBruto(201, texto, `${PREFIXO}${caminho}`);
+  }
+
+  function criado(corpo: unknown, caminho: string): Response {
+    return criadoBruto(JSON.stringify(corpo), caminho);
   }
 
   function confirmacao(): Response {
@@ -421,6 +528,11 @@ function criarTratador(modo: ModoColega) {
   }
 
   function excluirUsuario(usuario: UsuarioColega): Response {
+    for (const reserva of [...reservas.values()]) {
+      if (reserva.usuarioId === usuario.id) {
+        devolverAoEstoque(reserva);
+      }
+    }
     usuarios.delete(usuario.id);
     for (const [idSessao, sessao] of sessoes) {
       if (sessao.usuarioId === usuario.id) {
@@ -563,6 +675,11 @@ function criarTratador(modo: ModoColega) {
     }
     if (requisicao.method === "DELETE") {
       produtos.delete(id);
+      for (const reserva of [...reservas.values()]) {
+        if (reserva.produtoId === id) {
+          reservas.delete(reserva.id);
+        }
+      }
       return confirmacao();
     }
     const corpo = lerObjeto(await requisicao.text());
@@ -575,6 +692,227 @@ function criarTratador(modo: ModoColega) {
     }
     aplicarProduto(produto, corpo);
     return json(200, produtoPublico(produto));
+  }
+
+  function devolverAoEstoque(reserva: ReservaColega): void {
+    const produto = produtos.get(reserva.produtoId);
+    if (produto !== undefined) {
+      produto.quantidade += reserva.quantidade;
+    }
+    reservas.delete(reserva.id);
+  }
+
+  function expirarReservas(): void {
+    const agoraMs = relogio();
+    for (const reserva of [...reservas.values()]) {
+      if (agoraMs >= reserva.expiraEmSegundos * 1000) {
+        devolverAoEstoque(reserva);
+      }
+    }
+  }
+
+  function tempoRestante(reserva: ReservaColega): number {
+    const restante = Math.ceil(
+      (reserva.expiraEmSegundos * 1000 - relogio()) / 1000,
+    );
+    return Math.min(DURACAO_RESERVA_COLEGA_SEGUNDOS, Math.max(1, restante));
+  }
+
+  function reservaPublica(reserva: ReservaColega): Record<string, unknown> {
+    const produto = produtos.get(reserva.produtoId);
+    const nome = produto?.nome ?? "";
+    const descricao = produto?.descricao ?? "";
+    const criadaEm = formatarInstante(reserva.criadaEmSegundos);
+    const expiraEm = formatarInstante(reserva.expiraEmSegundos);
+    const tempoRestanteSegundos = tempoRestante(reserva);
+    if (modo === "divergente") {
+      return {
+        tempoRestanteSegundos,
+        expiraEm,
+        criadaEm,
+        situacao: "ativa",
+        usuarioId: reserva.usuarioId,
+        quantidade: reserva.quantidade,
+        produto: {
+          descricao,
+          nome,
+          id: String(reserva.produtoId),
+          estoqueAtual: produto?.quantidade ?? 0,
+        },
+        id: String(reserva.id),
+      };
+    }
+    return {
+      id: reserva.id,
+      produto: { id: reserva.produtoId, nome, descricao },
+      quantidade: reserva.quantidade,
+      criadaEm,
+      expiraEm,
+      tempoRestanteSegundos,
+    };
+  }
+
+  function textoReserva(corpo: unknown): string {
+    const texto = JSON.stringify(corpo);
+    return modo === "divergente" ? marcarInteirosComoDecimais(texto) : texto;
+  }
+
+  function listarReservasDe(usuario: UsuarioColega): Response {
+    const lista = [...reservas.values()]
+      .filter((reserva) => reserva.usuarioId === usuario.id)
+      .sort((a, b) => a.id - b.id)
+      .map(reservaPublica);
+    if (modo === "quebrado") {
+      return json(
+        200,
+        lista.map((item) => {
+          const copia = { ...item };
+          delete copia.produto;
+          return copia;
+        }),
+      );
+    }
+    return jsonBruto(200, textoReserva(lista));
+  }
+
+  function criarReserva(
+    autor: UsuarioColega,
+    corpo: Record<string, unknown>,
+  ): Response {
+    const problema = validarProdutoIdReserva(corpo) ??
+      validarQuantidadeReserva(corpo);
+    const produtoId = lerInteiro(corpo.produtoId);
+    const quantidade = lerInteiro(corpo.quantidade);
+    if (problema !== null || produtoId === null || quantidade === null) {
+      return erroReserva(400, problema ?? "Dados inválidos.");
+    }
+    const produto = produtos.get(produtoId);
+    if (produto === undefined) {
+      return erroReserva(404, "Produto não encontrado.");
+    }
+    if (quantidade > produto.quantidade) {
+      return erroReserva(409, "Estoque insuficiente.");
+    }
+    produto.quantidade -= quantidade;
+    const criadaEmSegundos = Math.floor(relogio() / 1000);
+    const reserva: ReservaColega = {
+      id: proximoIdReserva++,
+      usuarioId: autor.id,
+      produtoId,
+      quantidade,
+      criadaEmSegundos,
+      expiraEmSegundos: criadaEmSegundos + DURACAO_RESERVA_COLEGA_SEGUNDOS,
+    };
+    reservas.set(reserva.id, reserva);
+    if (modo === "quebrado") {
+      return new Response(CORPO_QUEBRADO_RESERVA_CRIADA, {
+        status: 201,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      });
+    }
+    return criadoBruto(
+      textoReserva(reservaPublica(reserva)),
+      `/orders/${reserva.id}`,
+    );
+  }
+
+  async function rotaColecaoReservas(requisicao: Request): Promise<Response> {
+    const autor = autenticar(requisicao);
+    if (autor === null) {
+      return erroReserva(401, "Token inválido ou ausente.");
+    }
+    if (requisicao.method === "GET") {
+      return listarReservasDe(autor);
+    }
+    const corpo = lerObjeto(await requisicao.text());
+    if (corpo === null) {
+      return erroReserva(400, "O corpo da requisição é inválido.");
+    }
+    return criarReserva(autor, corpo);
+  }
+
+  function lerReserva(reserva: ReservaColega): Response {
+    if (modo === "quebrado") {
+      return json(200, {
+        ...reservaPublica(reserva),
+        quantidade: String(reserva.quantidade),
+      });
+    }
+    if (modo === "enorme") {
+      return json(200, {
+        ...reservaPublica(reserva),
+        produto: {
+          id: reserva.produtoId,
+          nome: "Produto enorme",
+          descricao: "a".repeat(TAMANHO_CORPO_ENORME),
+        },
+      });
+    }
+    return jsonBruto(200, textoReserva(reservaPublica(reserva)));
+  }
+
+  function cancelarReserva(reserva: ReservaColega): Response {
+    if (modo === "quebrado") {
+      return new Response(PAGINA_HTML_ERRO, {
+        status: 500,
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      });
+    }
+    devolverAoEstoque(reserva);
+    return confirmacao();
+  }
+
+  function atualizarReserva(
+    reserva: ReservaColega,
+    corpo: Record<string, unknown>,
+  ): Response {
+    const problema = validarQuantidadeReserva(corpo);
+    const quantidade = lerInteiro(corpo.quantidade);
+    if (problema !== null || quantidade === null) {
+      return erroReserva(400, problema ?? "Dados inválidos.");
+    }
+    const produto = produtos.get(reserva.produtoId);
+    const diferenca = quantidade - reserva.quantidade;
+    if (produto === undefined || diferenca > produto.quantidade) {
+      return erroReserva(409, "Estoque insuficiente.");
+    }
+    produto.quantidade -= diferenca;
+    reserva.quantidade = quantidade;
+    if (modo === "quebrado") {
+      return jsonBruto(200, CORPO_QUEBRADO_RESERVA_ATUALIZADA);
+    }
+    return jsonBruto(200, textoReserva(reservaPublica(reserva)));
+  }
+
+  async function rotaReserva(
+    requisicao: Request,
+    idTexto: string,
+  ): Promise<Response> {
+    const autor = autenticar(requisicao);
+    if (autor === null) {
+      return erroReserva(401, "Token inválido ou ausente.");
+    }
+    const id = lerIdDaUrl(idTexto);
+    if (id === null) {
+      return erroReserva(400, "O id da reserva é inválido.");
+    }
+    const reserva = reservas.get(id);
+    if (reserva === undefined || reserva.usuarioId !== autor.id) {
+      return modo === "divergente"
+        ? erroReserva(404, "Reserva não encontrada.")
+        : erroReserva(403, "Você não pode acessar esta reserva.");
+    }
+    if (requisicao.method === "GET") {
+      return lerReserva(reserva);
+    }
+    if (requisicao.method === "DELETE") {
+      return cancelarReserva(reserva);
+    }
+    const corpo = lerObjeto(await requisicao.text());
+    if (corpo === null) {
+      return erroReserva(400, "O corpo da requisição é inválido.");
+    }
+    return atualizarReserva(reserva, corpo);
   }
 
   async function rotaCorpo(
@@ -602,6 +940,7 @@ function criarTratador(modo: ModoColega) {
     );
     const metodo = requisicao.method;
     const metodoDeItem = ["GET", "PUT", "PATCH", "DELETE"].includes(metodo);
+    expirarReservas();
 
     if (resto.length > 0) {
       return erro(404, "Rota não encontrada.");
@@ -639,6 +978,16 @@ function criarTratador(modo: ModoColega) {
         ? await rotaProduto(requisicao, id)
         : metodoNaoPermitido();
     }
+    if (recurso === "orders" && id === undefined) {
+      return metodo === "GET" || metodo === "POST"
+        ? await rotaColecaoReservas(requisicao)
+        : metodoNaoPermitido();
+    }
+    if (recurso === "orders" && id !== undefined) {
+      return metodoDeItem
+        ? await rotaReserva(requisicao, id)
+        : metodoNaoPermitido();
+    }
     return erro(404, "Rota não encontrada.");
   }
 
@@ -656,7 +1005,18 @@ function criarTratador(modo: ModoColega) {
     return token;
   }
 
-  return { tratar, obterToken };
+  function listarReservasGuardadas(): ReservaGuardadaColega[] {
+    return [...reservas.values()]
+      .sort((a, b) => a.id - b.id)
+      .map((reserva) => ({
+        id: reserva.id,
+        usuarioId: reserva.usuarioId,
+        produtoId: reserva.produtoId,
+        quantidade: reserva.quantidade,
+      }));
+  }
+
+  return { tratar, obterToken, listarReservasGuardadas };
 }
 
 function esperar(ms: number): Promise<void> {
@@ -668,7 +1028,10 @@ export function iniciarServidorColega(
   porta?: number,
   opcoes: OpcoesColega = {},
 ): Promise<ServidorColega> {
-  const { tratar, obterToken } = criarTratador(modo);
+  const { tratar, obterToken, listarReservasGuardadas } = criarTratador(
+    modo,
+    opcoes.relogio ?? (() => Date.now()),
+  );
   const atrasoMs = opcoes.atrasoMs ?? ATRASO_PADRAO_MS;
 
   const servidor = Deno.serve(
@@ -679,6 +1042,11 @@ export function iniciarServidorColega(
       onError: () => new Response("Erro interno.", { status: 500 }),
     },
     async (requisicao: Request) => {
+      opcoes.aoReceber?.({
+        metodo: requisicao.method,
+        caminho: new URL(requisicao.url).pathname,
+        autorizacao: requisicao.headers.get("Authorization"),
+      });
       if (modo === "lento") {
         await esperar(atrasoMs);
       }
@@ -693,6 +1061,7 @@ export function iniciarServidorColega(
   return Promise.resolve({
     porta: servidor.addr.port,
     obterToken,
+    listarReservasGuardadas,
     encerrar: async () => {
       await servidor.shutdown();
     },
