@@ -24,7 +24,7 @@ import {
 
 const METODOS_ATUALIZACAO = ["PUT", "PATCH"] as const;
 
-async function atualizar(
+function atualizar(
   ambiente: AmbienteRotasReservas,
   metodo: string,
   id: number,
