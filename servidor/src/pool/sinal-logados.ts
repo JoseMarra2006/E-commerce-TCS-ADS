@@ -2,31 +2,7 @@ import {
   CAMINHO_SESSOES,
   CAMINHO_USUARIOS,
 } from "../utilitarios/caminhos-api.ts";
-
-const ORIGEM_BASE = "http://origem.invalid";
-
-function extrairCaminho(endereco: string): string | null {
-  let caminho: string;
-  try {
-    caminho = new URL(endereco, ORIGEM_BASE).pathname;
-  } catch {
-    return null;
-  }
-
-  return caminho.length > 1 && caminho.endsWith("/")
-    ? caminho.slice(0, -1)
-    : caminho;
-}
-
-function extrairSegmentoDoId(caminho: string, colecao: string): string | null {
-  const inicio = `${colecao}/`;
-  if (!caminho.startsWith(inicio)) {
-    return null;
-  }
-
-  const segmento = caminho.slice(inicio.length);
-  return segmento.length > 0 && !segmento.includes("/") ? segmento : null;
-}
+import { extrairCaminho, extrairSegmentoDoId } from "./caminho-requisicao.ts";
 
 export function exigeAtualizacaoDeLogados(
   metodo: string,

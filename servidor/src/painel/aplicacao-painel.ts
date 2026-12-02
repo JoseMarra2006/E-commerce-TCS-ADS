@@ -10,6 +10,10 @@ import {
   type FonteUsuariosLogados,
   serializarLogadosParaSse,
 } from "./logados-painel.ts";
+import {
+  type FonteEstoqueAoVivo,
+  registrarRotasEstoque,
+} from "./estoque-painel.ts";
 
 const MARCADOR_TOKEN = "{{TOKEN_PAINEL}}";
 const INTERVALO_PING_MS = 15000;
@@ -31,6 +35,7 @@ export interface OpcoesAplicacaoPainel {
   encerrarProcesso: () => void;
   sinalEncerramento: AbortSignal;
   fonteLogados?: FonteUsuariosLogados;
+  fonteEstoque?: FonteEstoqueAoVivo;
 }
 
 function compararEmTempoConstante(a: string, b: string): boolean {
@@ -335,6 +340,12 @@ export async function criarAplicacaoPainel(
         }
       }
     });
+  });
+
+  await registrarRotasEstoque(app, {
+    fonte: opcoes.fonteEstoque ?? opcoes.controlador.obterCentralEstoque(),
+    sinalEncerramento: opcoes.sinalEncerramento,
+    diretorioPublico,
   });
 
   app.post("/acoes/iniciar", async (c) => {

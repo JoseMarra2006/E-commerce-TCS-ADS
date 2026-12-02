@@ -11,6 +11,7 @@ import {
 import { ehMensagemParaThread } from "./mensagens.ts";
 import type { MensagemDaThread, MensagemParaThread } from "./mensagens.ts";
 import { adaptarMetodoParaAplicacao } from "./metodo-requisicao.ts";
+import { exigeAtualizacaoDeEstoque } from "./sinal-estoque.ts";
 import { exigeAtualizacaoDeLogados } from "./sinal-logados.ts";
 
 type Aplicacao = ReturnType<typeof criarAplicacao>;
@@ -35,6 +36,14 @@ function enviarMensagem(mensagem: MensagemDaThread): void {
 function sinalizarSessoesAlteradasSemFalhar(): void {
   try {
     enviarMensagem({ tipo: "sessoes_alteradas" });
+  } catch {
+    return;
+  }
+}
+
+function sinalizarEstoqueAlteradoSemFalhar(): void {
+  try {
+    enviarMensagem({ tipo: "estoque_alterado" });
   } catch {
     return;
   }
@@ -91,6 +100,12 @@ async function processarRequisicao(
       exigeAtualizacaoDeLogados(mensagem.metodo, mensagem.url, resposta.status)
     ) {
       sinalizarSessoesAlteradasSemFalhar();
+    }
+
+    if (
+      exigeAtualizacaoDeEstoque(mensagem.metodo, mensagem.url, resposta.status)
+    ) {
+      sinalizarEstoqueAlteradoSemFalhar();
     }
 
     enviarMensagem({

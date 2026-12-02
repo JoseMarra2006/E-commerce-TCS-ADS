@@ -1,7 +1,13 @@
 import {
+  EVENTO_ESTOQUE_ALTERADO,
   EVENTO_SESSOES_ALTERADAS,
   GerenciadorPool,
 } from "./pool/gerenciador-pool.ts";
+import { CentralEstoqueAoVivo } from "./estoque/central-estoque.ts";
+import {
+  LeitorEstoqueSomenteLeitura,
+  type OpcoesLeitorEstoque,
+} from "./estoque/leitor-estoque.ts";
 import {
   criarInstantaneoIndisponivel,
   type InstantaneoLogados,
@@ -47,6 +53,10 @@ export interface OpcoesControladorServidor {
   criarAgendadorLimpeza?: (
     opcoes: OpcoesAgendadorLimpeza,
   ) => AgendadorLimpezaReservas;
+  centralEstoque?: CentralEstoqueAoVivo;
+  criarLeitorEstoque?: (
+    opcoes: OpcoesLeitorEstoque,
+  ) => LeitorEstoqueSomenteLeitura;
 }
 
 export class ControladorServidor extends EventTarget {
@@ -59,6 +69,12 @@ export class ControladorServidor extends EventTarget {
   private monitorLogados: MonitorUsuariosLogados | null = null;
   private ouvinteSessoesAlteradas: (() => void) | null = null;
   private agendadorLimpeza: AgendadorLimpezaReservas | null = null;
+  private leitorEstoque: LeitorEstoqueSomenteLeitura | null = null;
+  private ouvinteEstoqueAlterado: (() => void) | null = null;
+  private readonly centralEstoque: CentralEstoqueAoVivo;
+  private readonly criarLeitorEstoque: (
+    opcoes: OpcoesLeitorEstoque,
+  ) => LeitorEstoqueSomenteLeitura;
   private readonly criarAgendadorLimpeza: (
     opcoes: OpcoesAgendadorLimpeza,
   ) => AgendadorLimpezaReservas;
@@ -78,6 +94,9 @@ export class ControladorServidor extends EventTarget {
       ((opcoesMonitor) => new MonitorUsuariosLogados(opcoesMonitor));
     this.criarAgendadorLimpeza = opcoes.criarAgendadorLimpeza ??
       ((opcoesAgendador) => new AgendadorLimpezaReservas(opcoesAgendador));
+    this.centralEstoque = opcoes.centralEstoque ?? new CentralEstoqueAoVivo();
+    this.criarLeitorEstoque = opcoes.criarLeitorEstoque ??
+      ((opcoesLeitor) => new LeitorEstoqueSomenteLeitura(opcoesLeitor));
   }
 
   async iniciar(porta: number): Promise<ResultadoOperacao> {
@@ -155,6 +174,7 @@ export class ControladorServidor extends EventTarget {
     }
 
     this.iniciarMonitorLogados(pool);
+    this.iniciarEstoqueAoVivo(pool);
     this.iniciarLimpezaReservas(pool);
 
     try {
@@ -165,6 +185,7 @@ export class ControladorServidor extends EventTarget {
       });
     } catch (erro: unknown) {
       this.pararLimpezaReservas();
+      this.pararEstoqueAoVivo(pool);
       this.pararMonitorLogados(pool);
       await pool.encerrar();
       this.pool = null;
@@ -201,6 +222,7 @@ export class ControladorServidor extends EventTarget {
     this.pararLimpezaReservas();
 
     if (this.pool) {
+      this.pararEstoqueAoVivo(this.pool);
       this.pararMonitorLogados(this.pool);
       await this.pool.encerrar();
       this.pool = null;
@@ -234,6 +256,10 @@ export class ControladorServidor extends EventTarget {
     } catch {
       return criarInstantaneoIndisponivel();
     }
+  }
+
+  obterCentralEstoque(): CentralEstoqueAoVivo {
+    return this.centralEstoque;
   }
 
   obterRegistros(): Registro[] {
@@ -277,7 +303,13 @@ export class ControladorServidor extends EventTarget {
   private iniciarLimpezaReservas(pool: GerenciadorPool): void {
     try {
       const agendador = this.criarAgendadorLimpeza({
-        limpar: (agoraMs) => pool.limparReservasExpiradas(agoraMs),
+        limpar: async (agoraMs) => {
+          const removidas = await pool.limparReservasExpiradas(agoraMs);
+          if (removidas !== null && removidas > 0) {
+            this.sinalizarEstoqueSemFalhar();
+          }
+          return removidas;
+        },
         registrar: (nivel, mensagem) => this.registrarSistema(nivel, mensagem),
       });
       this.agendadorLimpeza = agendador;
@@ -288,6 +320,67 @@ export class ControladorServidor extends EventTarget {
         "erro",
         "Não foi possível iniciar a limpeza de reservas expiradas. O servidor continua atendendo normalmente.",
       );
+    }
+  }
+
+  private iniciarEstoqueAoVivo(pool: GerenciadorPool): void {
+    try {
+      const leitor = this.criarLeitorEstoque({
+        caminhoBanco: this.caminhoBanco,
+      });
+      this.leitorEstoque = leitor;
+      const ouvinte = () => this.sinalizarEstoqueSemFalhar();
+      this.ouvinteEstoqueAlterado = ouvinte;
+      pool.addEventListener(EVENTO_ESTOQUE_ALTERADO, ouvinte);
+      this.centralEstoque.ativar((agoraMs) => leitor.ler(agoraMs));
+    } catch {
+      this.registrarSistema(
+        "erro",
+        "Não foi possível iniciar o acompanhamento do estoque ao vivo. O servidor continua atendendo normalmente.",
+      );
+    }
+  }
+
+  private contabilizarSemFalhar(
+    metodo: string,
+    caminho: string,
+    status: number,
+  ): void {
+    try {
+      this.centralEstoque.contabilizar(metodo, caminho, status);
+    } catch {
+      return;
+    }
+  }
+
+  private sinalizarEstoqueSemFalhar(): void {
+    try {
+      this.centralEstoque.sinalizar();
+    } catch {
+      return;
+    }
+  }
+
+  private pararEstoqueAoVivo(pool: GerenciadorPool): void {
+    if (this.ouvinteEstoqueAlterado !== null) {
+      pool.removeEventListener(
+        EVENTO_ESTOQUE_ALTERADO,
+        this.ouvinteEstoqueAlterado,
+      );
+      this.ouvinteEstoqueAlterado = null;
+    }
+    try {
+      this.centralEstoque.desativar();
+    } catch {
+      this.registrarSistema(
+        "erro",
+        "Não foi possível parar o acompanhamento do estoque ao vivo.",
+      );
+    }
+    const leitor = this.leitorEstoque;
+    this.leitorEstoque = null;
+    if (leitor !== null) {
+      leitor.fechar();
     }
   }
 
@@ -349,6 +442,13 @@ export class ControladorServidor extends EventTarget {
   }
 
   private adicionarRegistro(registro: Registro): void {
+    if (registro.tipo === "requisicao") {
+      this.contabilizarSemFalhar(
+        registro.metodo,
+        registro.caminho,
+        registro.status,
+      );
+    }
     this.registros.push(registro);
 
     if (this.registros.length > LIMITE_REGISTROS) {

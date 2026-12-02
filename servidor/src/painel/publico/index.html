@@ -94,6 +94,124 @@
         </div>
       </section>
 
+      <section class="cartao cartao-largo" id="secao-estoque"
+        aria-labelledby="titulo-estoque">
+        <div class="cabecalho-cartao">
+          <h2 id="titulo-estoque">Estoque e reservas ao vivo</h2>
+          <p class="indicador-ao-vivo" id="indicador-estoque"
+            data-conexao="reconectando" aria-live="polite">reconectando...</p>
+        </div>
+        <div class="grade-estoque">
+          <div class="subcartao" id="resumo-estoque">
+            <h3>Resumo</h3>
+            <dl class="lista-resumo">
+              <div class="item-contador">
+                <dt>Produtos</dt>
+                <dd id="resumo-produtos">0</dd>
+              </div>
+              <div class="item-contador">
+                <dt>Reservas ativas</dt>
+                <dd id="resumo-reservas-ativas">0</dd>
+              </div>
+              <div class="item-contador">
+                <dt>Unidades reservadas</dt>
+                <dd id="resumo-unidades-reservadas">0</dd>
+              </div>
+              <div class="item-contador">
+                <dt>Última atualização</dt>
+                <dd id="resumo-atualizado-em">—</dd>
+              </div>
+            </dl>
+          </div>
+          <div class="subcartao" id="cartao-concorrencia">
+            <h3>Concorrência</h3>
+            <p
+              class="nota-estoque">Respostas de /orders desde que o servidor iniciou.</p>
+            <dl class="lista-resumo">
+              <div class="item-contador">
+                <dt>Reservas aceitas (201)</dt>
+                <dd data-contador="reservasAceitas">0</dd>
+              </div>
+              <div class="item-contador">
+                <dt>Reservas recusadas por estoque (409)</dt>
+                <dd data-contador="reservasRecusadasEstoque">0</dd>
+              </div>
+              <div class="item-contador">
+                <dt>Atualizações aceitas (200)</dt>
+                <dd data-contador="atualizacoesAceitas">0</dd>
+              </div>
+              <div class="item-contador">
+                <dt>Atualizações recusadas por estoque (409)</dt>
+                <dd data-contador="atualizacoesRecusadasEstoque">0</dd>
+              </div>
+              <div class="item-contador">
+                <dt>Cancelamentos (204)</dt>
+                <dd data-contador="cancelamentos">0</dd>
+              </div>
+              <div class="item-contador">
+                <dt>Recusas de propriedade (403)</dt>
+                <dd data-contador="recusasPropriedade">0</dd>
+              </div>
+              <div class="item-contador">
+                <dt>Outras respostas 4xx</dt>
+                <dd data-contador="outros4xx">0</dd>
+              </div>
+              <div class="item-contador">
+                <dt>Respostas 5xx</dt>
+                <dd data-contador="respostas5xx">0</dd>
+              </div>
+            </dl>
+            <p class="texto-erro" id="alerta-5xx"
+              hidden>Atenção: houve respostas 5xx. Esse contador deve ficar em zero.</p>
+            <button type="button"
+              id="botao-zerar-contadores">Zerar contadores</button>
+            <p class="mensagem-acao" id="mensagem-contadores"
+              aria-live="polite"></p>
+          </div>
+        </div>
+        <div class="filtros-estoque">
+          <div class="campo campo-filtro">
+            <label for="filtro-estoque">Filtrar por nome</label>
+            <input type="search" id="filtro-estoque" autocomplete="off">
+          </div>
+          <label class="opcao-filtro" for="filtro-disponivel">
+            <input type="checkbox" id="filtro-disponivel">
+            Só com estoque disponível
+          </label>
+        </div>
+        <p class="mensagem-logados"
+          id="mensagem-estoque">API parada. Inicie o servidor para acompanhar o estoque.</p>
+        <p class="aviso-logados" id="aviso-corte-estoque" hidden></p>
+        <div class="area-tabela-logados" id="area-tabela-estoque"
+          role="region" aria-labelledby="legenda-estoque" tabindex="0" hidden>
+          <table class="tabela-logados tabela-estoque">
+            <caption
+              id="legenda-estoque">Produtos com estoque total, reservado (saídas) e disponível</caption>
+            <thead>
+              <tr>
+                <th>Id</th>
+                <th>Nome</th>
+                <th>Total</th>
+                <th>Reservado (saídas)</th>
+                <th>Disponível</th>
+                <th>Reservas ativas</th>
+              </tr>
+            </thead>
+            <tbody id="corpo-estoque"></tbody>
+          </table>
+        </div>
+        <div class="cabecalho-movimentacoes">
+          <h3 id="titulo-movimentacoes">Movimentações ao vivo</h3>
+          <button type="button"
+            id="botao-limpar-movimentacoes">Limpar exibição</button>
+        </div>
+        <p class="aviso-logados" id="aviso-agrupadas" hidden></p>
+        <p class="mensagem-logados"
+          id="sem-movimentacoes">Nenhuma movimentação desde que o servidor iniciou.</p>
+        <ol class="lista-movimentacoes" id="lista-movimentacoes"
+          aria-labelledby="titulo-movimentacoes"></ol>
+      </section>
+
       <section class="cartao cartao-largo" id="cartao-mensagens">
         <h2>Mensagens</h2>
         <button type="button" id="botao-limpar">Limpar exibição</button>

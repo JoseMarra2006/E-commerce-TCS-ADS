@@ -11,6 +11,7 @@ const INTERVALO_RETENTATIVA_SUBSTITUICAO_MS = 2000;
 const TEMPO_LIMITE_LIMPEZA_MS = 10000;
 
 export const EVENTO_SESSOES_ALTERADAS = "sessoes_alteradas";
+export const EVENTO_ESTOQUE_ALTERADO = "estoque_alterado";
 
 export interface OpcoesGerenciadorPool {
   urlTrabalhador?: string;
@@ -342,7 +343,12 @@ export class GerenciadorPool extends EventTarget {
     }
 
     if (dado.tipo === "sessoes_alteradas") {
-      this.tratarSessoesAlteradas(numero, worker);
+      this.tratarSinal(numero, worker, EVENTO_SESSOES_ALTERADAS);
+      return;
+    }
+
+    if (dado.tipo === "estoque_alterado") {
+      this.tratarSinal(numero, worker, EVENTO_ESTOQUE_ALTERADO);
       return;
     }
 
@@ -397,12 +403,12 @@ export class GerenciadorPool extends EventTarget {
     }
   }
 
-  private tratarSessoesAlteradas(numero: number, worker: Worker): void {
+  private tratarSinal(numero: number, worker: Worker, evento: string): void {
     if (this.encerrando || this.threads.get(numero)?.worker !== worker) {
       return;
     }
 
-    this.dispatchEvent(new Event(EVENTO_SESSOES_ALTERADAS));
+    this.dispatchEvent(new Event(evento));
   }
 
   private tratarResposta(

@@ -29,6 +29,7 @@ export type MensagemDaThread =
     corpoEnviadoRegistro: string | null;
   }
   | { tipo: "sessoes_alteradas" }
+  | { tipo: "estoque_alterado" }
   | { tipo: "limpeza_reservas"; id: number; removidas: number | null }
   | { tipo: "encerrada"; numero: number };
 
@@ -111,6 +112,10 @@ export function ehMensagemDaThread(dado: unknown): dado is MensagemDaThread {
   }
 
   if (objeto.tipo === "sessoes_alteradas") {
+    return Object.keys(objeto).length === 1;
+  }
+
+  if (objeto.tipo === "estoque_alterado") {
     return Object.keys(objeto).length === 1;
   }
 

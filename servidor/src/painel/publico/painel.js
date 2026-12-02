@@ -1,4 +1,5 @@
 import { criarCartaoLogados } from "./logados-cartao.js";
+import { criarSecaoEstoque } from "./estoque/estoque-secao.js";
 
 const token = document.querySelector('meta[name="token-painel"]').content;
 
@@ -26,6 +27,42 @@ const cartaoLogados = criarCartaoLogados(document, {
   aviso: document.getElementById("aviso-logados"),
   areaTabela: document.getElementById("area-tabela-logados"),
   corpo: document.getElementById("corpo-logados"),
+});
+
+const elementoMensagemContadores = document.getElementById(
+  "mensagem-contadores",
+);
+const elementoBotaoZerarContadores = document.getElementById(
+  "botao-zerar-contadores",
+);
+const elementoBotaoLimparMovimentacoes = document.getElementById(
+  "botao-limpar-movimentacoes",
+);
+
+const secaoEstoque = criarSecaoEstoque(document, {
+  indicador: document.getElementById("indicador-estoque"),
+  mensagem: document.getElementById("mensagem-estoque"),
+  aviso: document.getElementById("aviso-corte-estoque"),
+  areaTabela: document.getElementById("area-tabela-estoque"),
+  corpo: document.getElementById("corpo-estoque"),
+  filtro: document.getElementById("filtro-estoque"),
+  somenteDisponiveis: document.getElementById("filtro-disponivel"),
+  resumo: {
+    produtos: document.getElementById("resumo-produtos"),
+    reservasAtivas: document.getElementById("resumo-reservas-ativas"),
+    unidadesReservadas: document.getElementById("resumo-unidades-reservadas"),
+    atualizadoEm: document.getElementById("resumo-atualizado-em"),
+  },
+  contadores: new Map(
+    Array.from(
+      document.querySelectorAll("[data-contador]"),
+      (elemento) => [elemento.dataset.contador, elemento],
+    ),
+  ),
+  alerta5xx: document.getElementById("alerta-5xx"),
+  listaMovimentacoes: document.getElementById("lista-movimentacoes"),
+  semMovimentacoes: document.getElementById("sem-movimentacoes"),
+  avisoAgrupadas: document.getElementById("aviso-agrupadas"),
 });
 
 const ROTULOS_STATUS = {
@@ -326,6 +363,52 @@ elementoBotaoLimpar.addEventListener("click", () => {
   limparElemento(elementoListaMensagens);
 });
 
+elementoBotaoLimparMovimentacoes.addEventListener("click", () => {
+  secaoEstoque.limparMovimentacoes();
+});
+
+elementoBotaoZerarContadores.addEventListener("click", async () => {
+  elementoBotaoZerarContadores.disabled = true;
+  try {
+    const resultado = await enviarAcao("/acoes/zerar-contadores");
+    elementoMensagemContadores.textContent = resultado.mensagem ?? "";
+  } catch {
+    elementoMensagemContadores.textContent =
+      "Não foi possível comunicar com o painel.";
+  } finally {
+    elementoBotaoZerarContadores.disabled = false;
+  }
+});
+
+function conectarEstoque() {
+  const origem = new EventSource("/eventos-estoque");
+
+  origem.addEventListener("open", () => {
+    secaoEstoque.definirConexao(true);
+  });
+
+  origem.addEventListener("estoque", (evento) => {
+    secaoEstoque.definirConexao(true);
+    secaoEstoque.receberEstoque(evento.data);
+  });
+
+  origem.addEventListener("movimentacoes", (evento) => {
+    secaoEstoque.receberMovimentacoes(evento.data);
+  });
+
+  origem.addEventListener("concorrencia", (evento) => {
+    secaoEstoque.receberContadores(evento.data);
+  });
+
+  origem.addEventListener("ping", () => {
+    secaoEstoque.definirConexao(true);
+  });
+
+  origem.addEventListener("error", () => {
+    secaoEstoque.definirConexao(false);
+  });
+}
+
 function conectarEventos() {
   const origem = new EventSource("/eventos");
 
@@ -359,3 +442,4 @@ function conectarEventos() {
 }
 
 conectarEventos();
+conectarEstoque();
