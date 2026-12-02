@@ -218,6 +218,8 @@ O painel escuta só em `127.0.0.1`, numa porta livre escolhida pelo sistema oper
 
 O painel também mostra as threads em tempo real, o log de cada requisição (horário, thread, método, caminho, status e duração; a senha aparece como `"***"` e o token truncado) e o cartão "Usuários logados", sempre atualizado, com nome, e-mail, tipo, quantidade de sessões e horário da sessão mais antiga de cada usuário que tem sessão ativa.
 
+A seção "Estoque e reservas ao vivo" do painel é só de observação (não muda nenhuma resposta da API). Ela mostra, para cada produto, o estoque total, as unidades reservadas (saídas), o disponível (o mesmo `quantidade` que `GET /products` devolve) e a quantidade de reservas ativas, com um resumo geral, filtros por nome e por "só com estoque", o selo "Esgotado" e uma seta (↑ subiu, ↓ desceu) por 2 segundos na linha que mudou. Abaixo ficam as "Movimentações ao vivo" (as últimas 100, como "Produto X: reservado 2 → 3, disponível 8 → 7") e os contadores de concorrência das rotas `/orders` desde o início da API (reservas aceitas, recusadas por estoque, atualizações, cancelamentos, recusas de posse, outros 4xx e respostas 5xx, com destaque se houver 5xx), com o botão "Zerar contadores". Tudo chega por SSE (`/eventos-estoque` do painel): as threads avisam a thread principal depois de cada escrita que muda o estoque, e ela relê o banco por uma conexão somente leitura, com no máximo uma leitura a cada 100 ms e uma releitura por segundo só enquanto o painel está aberto e há reservas ativas (para mostrar as expirações). Com mais de 500 produtos, a tabela mostra os 500 de menor id e os totais consideram todos.
+
 "Parar servidor" encerra a API e permite iniciar em outra porta (para mudar a porta, pare e inicie de novo com o novo número). As reservas ativas continuam valendo depois de parar e iniciar, porque ficam no banco. "Encerrar servidor" para a API, fecha o banco e finaliza o programa.
 
 No primeiro início da API, o servidor cria `servidor/dados/ecommerce.db` e `servidor/dados/segredo-jwt.txt` (o segredo do JWT, reutilizado nas execuções seguintes para que as sessões continuem válidas). As ações do painel exigem o token anti-CSRF da própria página e o cabeçalho `Origin` do painel; sem isso, respondem `403`.
@@ -304,7 +306,7 @@ Contagens medidas em 02/12/2026, cada suíte rodada sozinha, no Windows 11 com D
 |---|---|---|---|
 | Interface do cliente | `cliente/` | 820 aprovados (43 arquivos) | 7 s |
 | Intermediário | `cliente/intermediario/` | 70 aprovados | 15 s |
-| Servidor | `servidor/` | 780 aprovados (inclui os 57 casos de conformidade das reservas) | 13 min |
+| Servidor | `servidor/` | 825 aprovados (inclui os 57 casos de conformidade das reservas e os 45 do estoque ao vivo do painel) | 9 min |
 | Integração | `testes-integracao/` | 89 aprovados | 3 min 20 s |
 
 Interface do cliente, em `cliente/` (depois do `npm ci`):
